@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Мой вишлист</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 32px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  h1 { font-size: 24px; margin-bottom: 20px; text-align: center; color: #333; }
+  input {
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 15px;
+    outline: none;
+  }
+  input:focus { border-color: #667eea; }
+  button {
+    width: 100%;
+    padding: 12px;
+    background: #667eea;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  button:hover { background: #5568d3; }
+  .link {
+    text-align: center;
+    margin-top: 12px;
+    font-size: 14px;
+    color: #667eea;
+    cursor: pointer;
+  }
+  .error { color: #e74c3c; font-size: 14px; margin-bottom: 10px; text-align: center; }
+  .hidden { display: none; }
+  .wish {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    background: #f5f6fa;
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+  .wish button {
+    width: auto;
+    padding: 6px 12px;
+    background: #e74c3c;
+    font-size: 13px;
+  }
+  .wish button:hover { background: #c0392b; }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .logout {
+    width: auto;
+    padding: 6px 12px;
+    background: #95a5a6;
+    font-size: 13px;
+  }
+  .logout:hover { background: #7f8c8d; }
+</style>
+</head>
+<body>
+
+<!-- ЭКРАН ВХОДА -->
+<div class="card" id="authScreen">
+  <h1 id="authTitle">Вход</h1>
+  <div class="error hidden" id="errorMsg"></div>
+  <input type="text" id="username" placeholder="Логин">
+  <input type="password" id="password" placeholder="Пароль">
+  <button id="authBtn" onclick="authAction()">Войти</button>
+  <div class="link" id="toggleAuth" onclick="toggleAuthMode()">Нет аккаунта? Зарегистрироваться</div>
+</div>
+
+<!-- ЭКРАН ВИШЛИСТА -->
+<div class="card hidden" id="wishScreen">
+  <div class="header">
+    <h1 id="greeting">Привет!</h1>
+    <button class="logout" onclick="logout()">Выйти</button>
+  </div>
+  <input type="text" id="wishInput" placeholder="Что вы хотите?" onkeydown="if(event.key==='Enter')addWish()">
+  <button onclick="addWish()">Добавить в вишлист</button>
+  <div id="wishList" style="margin-top:16px;"></div>
+</div>
+
+<script>
+  // ===== ХРАНИЛИЩЕ =====
+  function getUsers() {
+    return JSON.parse(localStorage.getItem('wl_users') || '{}');
+  }
+  function saveUsers(users) {
+    localStorage.setItem('wl_users', JSON.stringify(users));
+  }
+  function currentUser() {
+    return localStorage.getItem('wl_current');
+  }
+  function setCurrentUser(name) {
+    if (name) localStorage.setItem('wl_current', name);
+    else localStorage.removeItem('wl_current');
+  }
+
+  // ===== АУТЕНТИФИКАЦИЯ =====
+  let isRegisterMode = false;
+
+  function toggleAuthMode() {
+    isRegisterMode = !isRegisterMode;
+    document.getElementById('authTitle').textContent = isRegisterMode ? 'Регистрация' : 'Вход';
+    document.getElementById('authBtn').textContent = isRegisterMode ? 'Зарегистрироваться' : 'Войти';
+    document.getElementById('toggleAuth').textContent = isRegisterMode
+      ? 'Уже есть аккаунт? Войти'
+      : 'Нет аккаунта? Зарегистрироваться';
+    document.getElementById('errorMsg').classList.add('hidden');
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorMsg');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+function authAction() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+
+    if (!username || !password) {
+      return showError('Введите логин и пароль');
+    }
+    if (password.length < 4) {
+      return showError('Пароль должен быть не короче 4 символов');
+    }
+
+    const users = getUsers();
+
+    if (isRegisterMode) {
+      if (users[username]) {
+        return showError('Такой пользователь уже существует');
+      }
+      users[username] = password;
+      saveUsers(users);
+      setCurrentUser(username);
+      openWishlist();
+    } else {
+      if (!users[username]) {
+        return showError('Пользователь не найден');
+      }
+      if (users[username] !== password) {
+        return showError('Неверный пароль');
+      }
+      setCurrentUser(username);
+      openWishlist();
+    }
+  }
+
+  // ===== ВИШЛИСТ =====
+  function getWishes() {
+    const all = JSON.parse(localStorage.getItem('wl_wishes') || '{}');
+    return all[currentUser()] || [];
+  }
+  function saveWishes(list) {
+    const all = JSON.parse(localStorage.getItem('wl_wishes') || '{}');
+    all[currentUser()] = list;
+    localStorage.setItem('wl_wishes', JSON.stringify(all));
+  }
+
+  function addWish() {
+    const input = document.getElementById('wishInput');
+    const text = input.value.trim();
+    if (!text) return;
+    const list = getWishes();
+    list.push(text);
+    saveWishes(list);
+    input.value = '';
+    renderWishes();
+  }
+
+  function removeWish(index) {
+    const list = getWishes();
+    list.splice(index, 1);
+    saveWishes(list);
+    renderWishes();
+  }
+
+  function renderWishes() {
+    const list = getWishes();
+    const box = document.getElementById('wishList');
+    box.innerHTML = '';
+    if (list.length === 0) {
+      box.innerHTML = '<p style="color:#999;text-align:center;">Пока пусто. Добавьте первое желание!</p>';
+      return;
+    }
+    list.forEach((w, i) => {
+      const div = document.createElement('div');
+      div.className = 'wish';
+      div.innerHTML = `<span>${escapeHtml(w)}</span>
+        <button onclick="removeWish(${i})">✕</button>`;
+      box.appendChild(div);
+    });
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[c]));
+  }
+
+  // ===== ЭКРАНЫ =====
+  function openWishlist() {
+    const user = currentUser();
+    if (!user) return;
+    document.getElementById('greeting').textContent = 'Привет, ' + user + '!';
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('wishScreen').classList.remove('hidden');
+    document.getElementById('username').value = '';
+    document.getElementById('password').value = '';
+    renderWishes();
+  }
+
+  function logout() {
+    setCurrentUser(null);
+    document.getElementById('wishScreen').classList.add('hidden');
+    document.getElementById('authScreen').classList.remove('hidden');
+    document.getElementById('errorMsg').classList.add('hidden');
+  }
+
+  // ===== СТАРТ =====
+  if (currentUser()) openWishlist();
+</script>
+</body>
+</html>
